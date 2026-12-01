@@ -41,6 +41,7 @@
 | **Notifications** | FCM, end-to-end encrypted: replies, approvals, calls and live progress. Needs your own build with a Firebase project: the release APK has no push ([how](#push-notifications-optional)). |
 | **Sharing** | Opt-in and end-to-end encrypted: calendar, phone state, location, Health Connect. |
 | **Wear OS** | Ask by voice and hear the answer; tile and complication. |
+| **Android Auto** | Read and reply by voice to supported chat reply notifications in the car. Requires push notifications; see below. |
 | **Everywhere** | Share target, launcher shortcuts, home-screen widget, Quick Settings tile. English and Spanish UI. |
 
 ## Install
@@ -87,6 +88,17 @@ Without this the app works, just without notifications.
 2. In Firebase: Project settings > Service accounts > Generate new private key.
 3. Run the relay on your Hermes host (Docker, Node 22): see [`relay/`](relay/README.md).
 4. In the app: Settings > Notifications (the relay URL defaults to `http://<dashboard host>:8787`).
+
+### Android Auto
+With push configured and reply notifications enabled, Android Auto can display a received chat reply and read it
+aloud; its reply action uses the car's voice input. The phone must be signed in to the notification's dashboard
+and unlocked, with a connection to Hermes. Replies are disabled when a notification doesn't identify its dashboard.
+If sending fails or the connection is interrupted, check the chat on
+the phone before retrying: a disconnected send may already have reached the host. Android Auto only shows messages
+received as notifications during the current car session. This notification integration does not provide a car
+app launcher, browsing older conversations, or starting a new chat. Approvals and Pulse keep their existing phone
+notification behavior. Test with an Android Auto head unit or the
+[Desktop Head Unit](https://developer.android.com/training/cars/testing/dhu).
 
 ## Host skills (recommended)
 Copy the folders in [`host/skills/`](host/skills) into `~/.hermes/skills/` on your Hermes host:
