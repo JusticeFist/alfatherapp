@@ -67,9 +67,12 @@ The release APK has no push notifications: they need your own build with your ow
 
 ## Build
 JDK 17 or newer and the Android SDK (`ANDROID_HOME`, or `sdk.dir` in `local.properties`).
+For a ready-to-use setup, open the repository in VS Code or GitHub Codespaces and reopen it in the included Dev
+Container; it provides JDK 21 and Android SDK 37.
 ```bash
 ./gradlew testDebugUnitTest :app:assembleRelease :wear:assembleRelease
 ```
+To run only the unit tests in the container, use `./gradlew testDebugUnitTest`.
 APKs land in `app/build/outputs/apk/release/` and `wear/build/outputs/apk/release/`. Release builds are signed
 with your debug key, or with your own key if a `keystore.properties` at the repo root sets `storeFile`,
 `storePassword`, `keyAlias` and `keyPassword` (it's gitignored). Install the phone and watch APKs from the same
@@ -136,9 +139,12 @@ hermes plugins install kaishi00/hermes-conduit-notifier --enable
 ```
 
 **Compilar** (JDK 17+ y Android SDK):
+Para un entorno listo para usar, abre el repositorio en VS Code o GitHub Codespaces y vuelve a abrirlo en el
+Dev Container incluido; proporciona JDK 21 y Android SDK 37.
 ```bash
 ./gradlew testDebugUnitTest :app:assembleRelease :wear:assembleRelease
 ```
+Para ejecutar solo las pruebas unitarias en el contenedor, usa `./gradlew testDebugUnitTest`.
 
 **Notificaciones (opcional):** crea un proyecto de Firebase con el paquete `app.allfather`, pon
 `google-services.json` en `app/`, recompila y levanta el relay de [`relay/`](relay/README.md) en tu host.
