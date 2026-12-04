@@ -1,13 +1,15 @@
 import { spawn, execFile as execFileCallback } from "node:child_process";
-import { access } from "node:fs/promises";
-import { homedir } from "node:os";
+import { access, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
+import { commands, configFor, normalizeSettings } from "./settings.mjs";
 
 const execFile = promisify(execFileCallback);
 let child;
 let busy = false;
 let lastExit = null;
+let runningSettings = null;
 
 async function findDhu() {
     const roots = [process.env.ANDROID_HOME, process.env.ANDROID_SDK_ROOT];
@@ -39,13 +41,14 @@ async function devices() {
 export async function status() {
     const path = await findDhu();
     try {
-        return { dhuFound: !!path, running: !!child, devices: await devices(), lastExit };
+        return { dhuFound: !!path, running: !!child, devices: await devices(), lastExit, runningSettings };
     } catch (error) {
-        return { dhuFound: !!path, running: !!child, devices: [], lastExit, adbError: error.message };
+        return { dhuFound: !!path, running: !!child, devices: [], lastExit, runningSettings, adbError: error.message };
     }
 }
 
-export async function start() {
+export async function start(input = {}) {
+    const settings = normalizeSettings(input);
     if (busy) throw new Error("A simulator operation is already in progress.");
     if (child) throw new Error("The Desktop Head Unit is already running in this session.");
     busy = true;
@@ -63,23 +66,47 @@ export async function start() {
             throw new Error("Local port 5277 is already forwarded elsewhere. Resolve the existing ADB forward before starting.");
         }
         if (!existing) await adb("-s", serial, "forward", "--no-rebind", "tcp:5277", "tcp:5277");
-        const process = spawn(path, [], { cwd: dirname(path), stdio: ["pipe", "ignore", "ignore"], windowsHide: false });
-        await new Promise((resolve, reject) => {
-            process.once("spawn", resolve);
-            process.once("error", reject);
-        });
+        const configDir = await mkdtemp(join(tmpdir(), "copilot-android-auto-"));
+        let process;
+        try {
+            const configPath = join(configDir, "headunit.ini");
+            await writeFile(configPath, configFor(settings), { flag: "wx" });
+            process = spawn(path, ["-c", configPath], { cwd: dirname(path), stdio: ["pipe", "ignore", "ignore"], windowsHide: false });
+            await new Promise((resolve, reject) => {
+                process.once("spawn", resolve);
+                process.once("error", reject);
+            });
+        } catch (error) {
+            await rm(configDir, { recursive: true, force: true });
+            throw error;
+        }
         child = process;
+        runningSettings = settings;
         lastExit = null;
         process.on("error", (error) => { lastExit = `Simulator error: ${error.message}`; });
         process.on("exit", (code, signal) => {
-            if (child === process) child = undefined;
+            if (child === process) {
+                child = undefined;
+                runningSettings = null;
+            }
             lastExit = `Simulator exited (${signal || `code ${code}`}).`;
+            rm(configDir, { recursive: true, force: true }).catch((error) => {
+                lastExit = `Could not remove temporary simulator configuration: ${error.message}`;
+            });
         });
         process.stdin.on("error", () => {});
         return { running: true, message: "Desktop Head Unit started. Unlock the phone and accept any prompts." };
     } finally {
         busy = false;
     }
+}
+
+export async function sendCommand(name) {
+    if (busy) throw new Error("A simulator operation is already in progress.");
+    if (typeof name !== "string" || !Object.hasOwn(commands, name)) throw new Error("Unknown simulator command.");
+    if (!child || !child.stdin.writable) throw new Error("Start the Desktop Head Unit before sending a debug command.");
+    await new Promise((resolve, reject) => child.stdin.write(`${commands[name]}\n`, (error) => error ? reject(error) : resolve()));
+    return { message: "Debug command sent to the Desktop Head Unit." };
 }
 
 export async function stop() {

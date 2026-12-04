@@ -108,6 +108,10 @@ Desktop Head Unit over ADB. Install the DHU through Android Studio, enable USB d
 unit server, then ask Copilot to open the canvas. The DHU runs in a separate window. The canvas requires `adb` on
 `PATH` and exactly one authorized device; it leaves the ADB port forward in place when stopped. Android builds and
 tests still run in the repository's Dev Container.
+The canvas provides 480p, 720p, 1080p, and cropped wide-screen presets, display density and input settings,
+optional instrument-cluster and media windows, and live navigation, day/night, driving restriction, focus and
+microphone controls. Display options take effect on the next start. Density affects the simulated display and
+window size, not an independent zoom.
 
 ## Host skills (recommended)
 Copy the folders in [`host/skills/`](host/skills) into `~/.hermes/skills/` on your Hermes host:
