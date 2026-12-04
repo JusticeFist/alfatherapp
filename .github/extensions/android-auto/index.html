@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Android Auto</title>
+  <style>
+    :root { --status-bar-color: var(--background-color-default, #fff); color-scheme: light dark; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--background-color-default, #fff); color: var(--text-color-default, #1f2328); font: var(--text-body-medium, 14px)/1.5 var(--font-sans, system-ui, sans-serif); }
+    main { max-width: 700px; margin: auto; padding: 28px 24px 48px; }
+    h1 { margin: 0 0 4px; font-size: 24px; line-height: 1.2; }
+    h2 { font-size: 16px; margin: 28px 0 10px; }
+    p { margin: 6px 0; }
+    .muted { color: var(--text-color-muted, #57606a); }
+    .status { margin: 24px 0 18px; border-block: 1px solid var(--border-color-default, #d0d7de); }
+    .row { display: flex; justify-content: space-between; gap: 20px; padding: 10px 0; }
+    .row + .row { border-top: 1px solid var(--border-color-default, #d0d7de); }
+    .value { text-align: right; overflow-wrap: anywhere; }
+    .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+    button { font: inherit; font-weight: 600; cursor: pointer; border: 1px solid var(--border-color-default, #8c959f); border-radius: 6px; padding: 8px 14px; color: inherit; background: transparent; }
+    button.primary { color: #fff; background: #1f6feb; border-color: #1f6feb; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    button:focus-visible { outline: 2px solid var(--color-focus-outline, #0969da); outline-offset: 2px; }
+    #message { min-height: 1.5em; margin-top: 12px; overflow-wrap: anywhere; }
+    ol { padding-left: 22px; }
+    li { padding: 3px 0; }
+    a { color: var(--true-color-blue, #0969da); }
+    code { font-family: var(--font-mono, monospace); overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Android Auto</h1>
+  <p class="muted">Desktop Head Unit connection</p>
+  <div class="status" aria-label="Connection status">
+    <div class="row"><span>Simulator</span><strong class="value" id="simulator">Checking…</strong></div>
+    <div class="row"><span>Desktop Head Unit</span><span class="value" id="installed">Checking…</span></div>
+    <div class="row"><span>Android device</span><span class="value" id="device">Checking…</span></div>
+  </div>
+  <div class="buttons">
+    <button class="primary" id="start" type="button">Start simulator</button>
+    <button id="stop" type="button">Stop simulator</button>
+    <button id="refresh" type="button">Refresh status</button>
+  </div>
+  <p id="message" role="status" aria-live="polite"></p>
+  <h2>Connect your phone</h2>
+  <ol>
+    <li>Install the Android Auto Desktop Head Unit Emulator in Android Studio’s SDK Manager.</li>
+    <li>Enable USB debugging and Android Auto developer mode. In Android Auto settings, start the head unit server and enable adding new cars.</li>
+    <li>Connect one phone by USB, unlock it, and approve the USB debugging prompt. Start the simulator above and accept any phone prompts.</li>
+  </ol>
+  <h2>Troubleshooting</h2>
+  <p>If no device appears, check the USB cable, connection mode and debugging authorization. If the simulator opens but does not connect, confirm the phone’s head unit server is running and the phone is unlocked.</p>
+  <p class="muted">The simulator opens in a separate window. Stop only affects the instance started here; the ADB forward remains in place.</p>
+  <p><a href="https://developer.android.com/training/cars/testing/dhu">Android’s Desktop Head Unit guide</a></p>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let busy = false;
+  async function request(action) {
+    const response = await fetch(action, { method: action === "status" ? "GET" : "POST" });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Request failed.");
+    return data;
+  }
+  async function refresh() {
+    const data = await request("status");
+    $("simulator").textContent = data.running ? "Running" : "Stopped";
+    $("installed").textContent = data.dhuFound ? "Found" : "Not found";
+    $("device").textContent = data.adbError || (data.devices.length ? data.devices.map(d => `${d.serial} (${d.state})`).join(", ") : "No device detected");
+    $("start").disabled = busy || data.running;
+    $("stop").disabled = busy || !data.running;
+    if (data.lastExit && !$("message").textContent) $("message").textContent = data.lastExit;
+  }
+  async function act(action) {
+    busy = true;
+    for (const button of document.querySelectorAll("button")) button.disabled = true;
+    $("message").textContent = action === "start" ? "Starting…" : action === "stop" ? "Stopping…" : "Checking…";
+    try {
+      if (action !== "refresh") $("message").textContent = (await request(action)).message;
+      else $("message").textContent = "";
+      await refresh();
+    } catch (error) { $("message").textContent = error.message; }
+    finally {
+      busy = false;
+      $("refresh").disabled = false;
+      try { await refresh(); } catch (error) { $("message").textContent = error.message; }
+    }
+  }
+  for (const action of ["start", "stop", "refresh"]) $(action).addEventListener("click", () => act(action));
+  refresh().catch(error => { $("message").textContent = error.message; });
+</script>
+</body>
+</html>
