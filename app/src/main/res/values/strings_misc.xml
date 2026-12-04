@@ -113,6 +113,8 @@
     <string name="pushservice_always">Always</string>
     <string name="pushservice_deny">Deny</string>
     <string name="pushservice_reply">Reply</string>
+    <string name="pushservice_mark_read">Mark as read</string>
+    <string name="pushservice_car_send_failed">Reply may not have been sent. Check the conversation before trying again.</string>
     <string name="pushservice_your_reply">Your reply</string>
     <string name="pushservice_open_to_reply">Open the app to reply.</string>
     <string name="pushservice_denied">Denied.</string>
