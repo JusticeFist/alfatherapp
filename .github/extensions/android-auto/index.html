@@ -19,10 +19,18 @@
     .row + .row { border-top: 1px solid var(--border-color-default, #d0d7de); }
     .value { text-align: right; overflow-wrap: anywhere; }
     .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
-    button { font: inherit; font-weight: 600; cursor: pointer; border: 1px solid var(--border-color-default, #8c959f); border-radius: 6px; padding: 8px 14px; color: inherit; background: transparent; }
+    button, select { font: inherit; border: 1px solid var(--border-color-default, #8c959f); border-radius: 6px; padding: 8px 14px; color: inherit; background: var(--background-color-default, #fff); }
+    button { font-weight: 600; cursor: pointer; }
     button.primary { color: #fff; background: #1f6feb; border-color: #1f6feb; }
     button:disabled { opacity: .5; cursor: not-allowed; }
-    button:focus-visible { outline: 2px solid var(--color-focus-outline, #0969da); outline-offset: 2px; }
+    button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--color-focus-outline, #0969da); outline-offset: 2px; }
+    fieldset { border: 0; padding: 0; margin: 0; }
+    .settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 14px; }
+    .settings label { display: grid; gap: 5px; font-weight: 600; }
+    .checks { display: flex; flex-wrap: wrap; gap: 10px 20px; margin-top: 15px; }
+    .checks label { display: flex; align-items: center; gap: 6px; }
+    .debug-group { margin: 14px 0; }
+    .debug-group p { margin-bottom: 6px; }
     #message { min-height: 1.5em; margin-top: 12px; overflow-wrap: anywhere; }
     ol { padding-left: 22px; }
     li { padding: 3px 0; }
@@ -45,6 +53,56 @@
     <button id="refresh" type="button">Refresh status</button>
   </div>
   <p id="message" role="status" aria-live="polite"></p>
+  <h2>Display and input</h2>
+  <p class="muted">Choose before starting. Changes require restarting the simulator.</p>
+  <fieldset id="settings">
+    <div class="settings">
+      <label>Screen preset
+        <select id="display">
+          <option value="480p">800 × 480 · standard</option>
+          <option value="720p">1280 × 720 · HD</option>
+          <option value="1080p">1920 × 1080 · Full HD</option>
+          <option value="wide">1280 × 500 · wide</option>
+        </select>
+      </label>
+      <label>Display density
+        <select id="dpi">
+          <option value="160">160 dpi · default</option>
+          <option value="200">200 dpi · larger</option>
+          <option value="240">240 dpi · larger</option>
+        </select>
+      </label>
+      <label>Input mode
+        <select id="input">
+          <option value="touch">Touchscreen</option>
+          <option value="rotary">Rotary controller</option>
+          <option value="hybrid">Touch and rotary</option>
+        </select>
+      </label>
+    </div>
+    <div class="checks">
+      <label><input id="normalizeDpi" type="checkbox"> Normalize window size</label>
+      <label><input id="instrumentCluster" type="checkbox"> Instrument cluster</label>
+      <label><input id="playbackStatus" type="checkbox"> Media playback window</label>
+    </div>
+  </fieldset>
+  <p class="muted">Density changes the simulated display and, without normalization, enlarges the DHU window. It is not an independent zoom. Wide mode crops margins from a 720p stream.</p>
+  <h2>Live debugging</h2>
+  <p class="muted">Commands are sent to the running DHU; the phone controls their effect.</p>
+  <fieldset id="debug" disabled>
+    <div class="debug-group"><p>Navigation</p><div class="buttons">
+      <button type="button" data-command="home">Home</button><button type="button" data-command="back">Back</button>
+    </div></div>
+    <div class="debug-group"><p>Appearance</p><div class="buttons">
+      <button type="button" data-command="day">Day</button><button type="button" data-command="night">Night</button>
+    </div></div>
+    <div class="debug-group"><p>Driving restrictions</p><div class="buttons">
+      <button type="button" data-command="restricted">Simulate driving</button><button type="button" data-command="unrestricted">Clear restrictions</button>
+    </div></div>
+    <div class="debug-group"><p>Focus and voice</p><div class="buttons">
+      <button type="button" data-command="videoFocus">Toggle video focus</button><button type="button" data-command="audioFocus">Toggle audio focus</button><button type="button" data-command="microphone">Start microphone</button>
+    </div></div>
+  </fieldset>
   <h2>Connect your phone</h2>
   <ol>
     <li>Install the Android Auto Desktop Head Unit Emulator in Android Studio’s SDK Manager.</li>
@@ -59,37 +117,60 @@
 <script>
   const $ = (id) => document.getElementById(id);
   let busy = false;
-  async function request(action) {
-    const response = await fetch(action, { method: action === "status" ? "GET" : "POST" });
+  let running = false;
+  async function request(action, input) {
+    const response = await fetch(action, { method: action === "status" ? "GET" : "POST", ...(input ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(input) } : {}) });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || "Request failed.");
     return data;
   }
   async function refresh() {
     const data = await request("status");
+    running = data.running;
     $("simulator").textContent = data.running ? "Running" : "Stopped";
     $("installed").textContent = data.dhuFound ? "Found" : "Not found";
     $("device").textContent = data.adbError || (data.devices.length ? data.devices.map(d => `${d.serial} (${d.state})`).join(", ") : "No device detected");
     $("start").disabled = busy || data.running;
     $("stop").disabled = busy || !data.running;
+    $("settings").disabled = busy || data.running;
+    $("debug").disabled = busy || !data.running;
+    if (data.runningSettings) {
+      for (const [key, value] of Object.entries(data.runningSettings)) {
+        if ($(key).type === "checkbox") $(key).checked = value;
+        else $(key).value = String(value);
+      }
+    }
     if (data.lastExit && !$("message").textContent) $("message").textContent = data.lastExit;
   }
-  async function act(action) {
+  async function act(action, input) {
     busy = true;
-    for (const button of document.querySelectorAll("button")) button.disabled = true;
+    for (const id of ["start", "stop", "refresh"]) $(id).disabled = true;
+    $("settings").disabled = true;
+    $("debug").disabled = true;
     $("message").textContent = action === "start" ? "Starting…" : action === "stop" ? "Stopping…" : "Checking…";
     try {
-      if (action !== "refresh") $("message").textContent = (await request(action)).message;
+      if (action === "start") input = {
+        display: $("display").value, dpi: Number($("dpi").value), input: $("input").value,
+        normalizeDpi: $("normalizeDpi").checked, instrumentCluster: $("instrumentCluster").checked, playbackStatus: $("playbackStatus").checked,
+      };
+      if (action !== "refresh") $("message").textContent = (await request(action, input)).message;
       else $("message").textContent = "";
       await refresh();
     } catch (error) { $("message").textContent = error.message; }
     finally {
       busy = false;
       $("refresh").disabled = false;
-      try { await refresh(); } catch (error) { $("message").textContent = error.message; }
+      try { await refresh(); } catch (error) {
+        $("start").disabled = running;
+        $("stop").disabled = !running;
+        $("settings").disabled = running;
+        $("debug").disabled = !running;
+        $("message").textContent = error.message;
+      }
     }
   }
   for (const action of ["start", "stop", "refresh"]) $(action).addEventListener("click", () => act(action));
+  for (const button of document.querySelectorAll("[data-command]")) button.addEventListener("click", () => act("command", { name: button.dataset.command }));
   refresh().catch(error => { $("message").textContent = error.message; });
 </script>
 </body>

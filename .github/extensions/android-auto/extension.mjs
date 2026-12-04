@@ -2,7 +2,8 @@ import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { joinSession, createCanvas, CanvasError } from "@microsoft/copilot-sdk/extension";
-import { status, start, stop } from "./simulator.mjs";
+import { status, start, stop, sendCommand } from "./simulator.mjs";
+import { commands, settingsSchema } from "./settings.mjs";
 
 const servers = new Map();
 const html = await readFile(new URL("./index.html", import.meta.url), "utf8");
@@ -23,14 +24,23 @@ async function startServer() {
             res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(html);
             return;
         }
-        const action = path?.match(new RegExp(`^/${token}/(status|start|stop)$`))?.[1];
+        const action = path?.match(new RegExp(`^/${token}/(status|start|stop|command)$`))?.[1];
         if (!action || (action === "status" ? req.method !== "GET" : req.method !== "POST") ||
             (req.method === "POST" && req.headers.origin !== base)) {
             res.writeHead(404).end();
             return;
         }
         try {
-            const result = await ({ status, start, stop })[action]();
+            let input = {};
+            if (req.method === "POST") {
+                let body = "";
+                for await (const chunk of req) {
+                    body += chunk;
+                    if (body.length > 4096) throw new Error("Request is too large.");
+                }
+                if (body) input = JSON.parse(body);
+            }
+            const result = await (action === "start" ? start(input) : action === "command" ? sendCommand(input?.name) : ({ status, stop })[action]());
             res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(result));
         } catch (error) {
             res.writeHead(400, { "Content-Type": "application/json" }).end(JSON.stringify({ error: error.message }));
@@ -51,10 +61,13 @@ await joinSession({
         inputSchema: { type: "object", properties: {}, additionalProperties: false },
         actions: [
             { name: "status", description: "Inspect the simulator and connected Android devices.", handler: status },
-            { name: "start", description: "Start the Desktop Head Unit using the connected phone.", handler: async () => {
-                try { return await start(); } catch (error) { throw new CanvasError("dhu_start_failed", error.message); }
+            { name: "start", description: "Start the Desktop Head Unit using the connected phone and optional display settings.", inputSchema: settingsSchema, handler: async (ctx) => {
+                try { return await start(ctx.input ?? {}); } catch (error) { throw new CanvasError("dhu_start_failed", error.message); }
             } },
             { name: "stop", description: "Stop the Desktop Head Unit started by this extension.", handler: stop },
+            { name: "command", description: "Send a supported live debug command to the Desktop Head Unit.",
+                inputSchema: { type: "object", properties: { name: { type: "string", enum: Object.keys(commands) } }, required: ["name"], additionalProperties: false },
+                handler: ({ input }) => sendCommand(input.name) },
         ],
         open: async ({ instanceId }) => {
             let entry = servers.get(instanceId);
