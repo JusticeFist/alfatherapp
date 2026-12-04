@@ -103,6 +103,12 @@ app launcher, browsing older conversations, or starting a new chat. Approvals an
 notification behavior. Test with an Android Auto head unit or the
 [Desktop Head Unit](https://developer.android.com/training/cars/testing/dhu).
 
+For development, the repository's Copilot canvas **Android Auto** can check the USB device and start or stop the
+Desktop Head Unit over ADB. Install the DHU through Android Studio, enable USB debugging and the Android Auto head
+unit server, then ask Copilot to open the canvas. The DHU runs in a separate window. The canvas requires `adb` on
+`PATH` and exactly one authorized device; it leaves the ADB port forward in place when stopped. Android builds and
+tests still run in the repository's Dev Container.
+
 ## Host skills (recommended)
 Copy the folders in [`host/skills/`](host/skills) into `~/.hermes/skills/` on your Hermes host:
 - `allfather-app`: tells your agent how the app shows its replies and what the phone shares.
