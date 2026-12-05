@@ -150,8 +150,7 @@ jobs:
           test ! -e upload.jks && test ! -e keystore.properties && test ! -e app/google-services.json
           umask 077
           printf '%s' "$UPLOAD_KEYSTORE_BASE64" | base64 -d > upload.jks
-          printf 'storeFile=upload.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
-            "$UPLOAD_KEYSTORE_PASSWORD" "$UPLOAD_KEY_ALIAS" "$UPLOAD_KEY_PASSWORD" > keystore.properties
+          python3 scripts/signing_properties.py
           if [ "$FIREBASE" = "enabled" ]; then printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json; fi
       - name: Build signed bundles (Dev Container)
         uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca # v0.3.1900000450
