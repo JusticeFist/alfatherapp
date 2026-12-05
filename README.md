@@ -86,7 +86,7 @@ makes Hermes set it up and send you a sign-in link).
 
 ## Push notifications (optional)
 Without this the app works, just without notifications.
-1. Create a Firebase project, add an Android app with package `app.allfather`, download `google-services.json`
+1. Create a Firebase project, add an Android app with package `harrybin.allfather`, download `google-services.json`
    into `app/`, and rebuild.
 2. In Firebase: Project settings > Service accounts > Generate new private key.
 3. Run the relay on your Hermes host (Docker, Node 22): see [`relay/`](relay/README.md).
@@ -118,6 +118,7 @@ doesn't freeze.
 - [`docs/protocol.md`](docs/protocol.md): the dashboard protocol the app speaks (REST + JSON-RPC WebSocket).
 - [`docs/design-allfather.md`](docs/design-allfather.md): the design system.
 - [`CONTRIBUTING.md`](CONTRIBUTING.md): build notes and library gotchas.
+- [`docs/release-setup.md`](docs/release-setup.md): CI/CD, signing, and Google Play release setup.
 
 ## Credits
 - AllFather started as an Android port of [Conduit](https://github.com/kaishi00/hermes-conduit), kaishi00's iOS client for
@@ -158,7 +159,7 @@ Dev Container incluido; proporciona JDK 21 y Android SDK 37.
 ```
 Para ejecutar solo las pruebas unitarias en el contenedor, usa `./gradlew testDebugUnitTest`.
 
-**Notificaciones (opcional):** crea un proyecto de Firebase con el paquete `app.allfather`, pon
+**Notificaciones (opcional):** crea un proyecto de Firebase con el paquete `harrybin.allfather`, pon
 `google-services.json` en `app/`, recompila y levanta el relay de [`relay/`](relay/README.md) en tu host.
 
 **Skills del host:** copia las carpetas de [`host/skills/`](host/skills) a `~/.hermes/skills/`.

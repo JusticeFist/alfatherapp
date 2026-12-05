@@ -18,11 +18,12 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "app.allfather"
+        applicationId = "harrybin.allfather"
         minSdk = 30
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1.1"
+        // CI release builds pass -PwearVersionCode/-PversionName; the watch needs its own version code on Play.
+        versionCode = providers.gradleProperty("wearVersionCode").map(String::toInt).getOrElse(2)
+        versionName = providers.gradleProperty("versionName").getOrElse("1.1.1")
     }
 
     signingConfigs {

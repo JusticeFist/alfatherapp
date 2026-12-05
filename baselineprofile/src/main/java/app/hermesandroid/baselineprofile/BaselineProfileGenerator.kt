@@ -19,7 +19,7 @@ class BaselineProfileGenerator {
     val rule = BaselineProfileRule()
 
     @Test
-    fun generate() = rule.collect(packageName = "app.allfather", maxIterations = 8) {
+    fun generate() = rule.collect(packageName = "harrybin.allfather", maxIterations = 8) {
         pressHome()
         startActivityAndWait()
         device.wait(Until.hasObject(By.desc("Menu")), 15_000)

@@ -1,6 +1,8 @@
 import java.util.Properties
 import java.util.zip.GZIPOutputStream
 
+val appId = "harrybin.allfather"
+
 // Firebase options read from google-services.json (the user's own project) instead of the Google Services
 // Gradle plugin; without the file FCM stays off and the app still builds.
 val firebase: Map<String, String> = file("google-services.json").takeIf { it.exists() }?.let { f ->
@@ -8,7 +10,7 @@ val firebase: Map<String, String> = file("google-services.json").takeIf { it.exi
     val json = groovy.json.JsonSlurper().parse(f) as Map<String, Any?>
     val project = json["project_info"] as Map<String, Any?>
     val client = (json["client"] as List<Map<String, Any?>>).first {
-        ((it["client_info"] as Map<String, Any?>)["android_client_info"] as Map<String, Any?>)["package_name"] == "app.allfather"
+        ((it["client_info"] as Map<String, Any?>)["android_client_info"] as Map<String, Any?>)["package_name"] == appId
     }
     mapOf(
         "FCM_APP_ID" to (client["client_info"] as Map<String, Any?>)["mobilesdk_app_id"].toString(),
@@ -35,11 +37,12 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "app.allfather"
+        applicationId = appId
         minSdk = 29
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.1.1"
+        // CI release builds pass -PversionCode/-PversionName (see .github/workflows/release.yml).
+        versionCode = providers.gradleProperty("versionCode").map(String::toInt).getOrElse(3)
+        versionName = providers.gradleProperty("versionName").getOrElse("1.1.1")
         listOf("FCM_APP_ID", "FCM_API_KEY", "FCM_PROJECT_ID", "FCM_SENDER_ID").forEach { buildConfigField("String", it, "\"${firebase[it].orEmpty()}\"") }
     }
 
