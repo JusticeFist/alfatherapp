@@ -1,0 +1,261 @@
+name: Release
+
+# Builds one signed artifact per release, ships it to Google Play internal testing, and promotes the very same
+# version codes to production after a reviewer approves the `play-production` environment. Both deployments are
+# recorded on the GitHub release for the version tag. Setup: CONTRIBUTING.md ("Releases").
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version part to increase
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      play_status:
+        description: Play release status (use draft until the app has passed its first Play review)
+        type: choice
+        options: [completed, draft]
+        default: completed
+      release_notes:
+        description: Optional "What's new" text for Play (max 500 characters)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  PACKAGE: harrybin.allfather
+  PHONE_TEST_TRACK: internal
+  PHONE_PROD_TRACK: production
+  WEAR_TEST_TRACK: wear:internal
+  WEAR_PROD_TRACK: wear:production
+  PUBLISH_WEAR: ${{ vars.PLAY_PUBLISH_WEAR != 'false' }}
+
+jobs:
+  version:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release-version
+      cancel-in-progress: false
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+      tag: ${{ steps.next.outputs.tag }}
+      version_code: ${{ steps.next.outputs.version_code }}
+      wear_version_code: ${{ steps.next.outputs.wear_version_code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Compute next version
+        id: next
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: python3 scripts/next_version.py "$BUMP" | tee -a "$GITHUB_OUTPUT"
+
+      # Reserving the tag first makes every run get a unique, increasing version even when runs overlap.
+      - name: Reserve version tag
+        env:
+          TAG: ${{ steps.next.outputs.tag }}
+        run: |
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+
+  build:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Prepare signing and Firebase config
+        env:
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$UPLOAD_KEYSTORE_BASE64" ] || [ -z "$UPLOAD_KEYSTORE_PASSWORD" ] || [ -z "$UPLOAD_KEY_ALIAS" ] || [ -z "$UPLOAD_KEY_PASSWORD" ]; then
+            echo "::error::Upload key secrets are missing; refusing to publish a debug-signed build."
+            exit 1
+          fi
+          printf '%s' "$UPLOAD_KEYSTORE_BASE64" | base64 -d > upload.jks
+          printf 'storeFile=upload.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$UPLOAD_KEYSTORE_PASSWORD" "$UPLOAD_KEY_ALIAS" "$UPLOAD_KEY_PASSWORD" > keystore.properties
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json; fi
+          # The Dev Container user must be able to read the files from the mounted workspace.
+          chmod 644 upload.jks keystore.properties
+          [ -f app/google-services.json ] && chmod 644 app/google-services.json || true
+
+      # Gradle runs only inside the repository Dev Container (see .github/skills/android-devcontainer).
+      - name: Signed bundles (Dev Container)
+        uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca # v0.3.1900000450
+        with:
+          push: never
+          runCmd: >-
+            ./gradlew --no-daemon
+            -PversionName=${{ needs.version.outputs.version }}
+            -PversionCode=${{ needs.version.outputs.version_code }}
+            -PwearVersionCode=${{ needs.version.outputs.wear_version_code }}
+            :app:bundleRelease :wear:bundleRelease
+
+      - name: Remove signing material
+        if: always()
+        run: rm -f upload.jks keystore.properties app/google-services.json
+
+      - name: Collect release files
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/bundle/release/app-release.aab "dist/AllFather-$VERSION-phone.aab"
+          cp wear/build/outputs/bundle/release/wear-release.aab "dist/AllFather-$VERSION-wear.aab"
+          for pair in app:phone wear:wear; do
+            m="${pair%%:*}"; label="${pair#*:}"
+            for f in "$m/build/outputs/mapping/release/mapping.txt" "$m/build/intermediates/mapping/release/minifyReleaseWithR8/mapping.txt"; do
+              if [ -f "$f" ]; then cp "$f" "dist/AllFather-$VERSION-$label-mapping.txt"; break; fi
+            done
+          done
+          (cd dist && sha256sum * > SHA256SUMS.txt)
+          ls -l dist
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ needs.version.outputs.version }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 90
+
+  # Runs in parallel with deploy-test; production only proceeds when both succeed.
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check string resources
+        run: python3 scripts/check_strings.py
+
+      - name: Unit tests (Dev Container)
+        uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca # v0.3.1900000450
+        with:
+          push: never
+          runCmd: ./gradlew --no-daemon testDebugUnitTest
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-reports
+          path: '*/build/reports/tests/'
+          retention-days: 7
+
+  deploy-test:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    environment:
+      name: play-internal
+      url: ${{ vars.PLAY_INTERNAL_TEST_URL || 'https://play.google.com/apps/testing/harrybin.allfather' }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-${{ needs.version.outputs.version }}
+          path: dist
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - run: pip install -r scripts/requirements-play.txt
+
+      - name: Upload to Google Play internal testing
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          STATUS: ${{ inputs.play_status }}
+          NOTES: ${{ inputs.release_notes }}
+        run: |
+          wear=()
+          if [ "$PUBLISH_WEAR" = "true" ]; then
+            wear=(--wear-track "$WEAR_TEST_TRACK" --wear-bundle "dist/AllFather-$VERSION-wear.aab" --wear-mapping "dist/AllFather-$VERSION-wear-mapping.txt")
+          fi
+          python3 scripts/play_publish.py upload --package "$PACKAGE" --name "$VERSION" --status "$STATUS" --notes "$NOTES" \
+            --phone-track "$PHONE_TEST_TRACK" --phone-bundle "dist/AllFather-$VERSION-phone.aab" \
+            --phone-mapping "dist/AllFather-$VERSION-phone-mapping.txt" "${wear[@]}"
+
+      - name: Create GitHub pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEST_URL: ${{ vars.PLAY_INTERNAL_TEST_URL || 'https://play.google.com/apps/testing/harrybin.allfather' }}
+          CODE: ${{ needs.version.outputs.version_code }}
+          WEAR_CODE: ${{ needs.version.outputs.wear_version_code }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          cat > notes.md <<EOF
+          ## Deployments
+
+          | Channel | Status | Version codes |
+          | --- | --- | --- |
+          | Test (Google Play internal testing) | ✅ [Deployed]($TEST_URL) $(date -u +%Y-%m-%d) via [workflow run]($RUN_URL) | phone $CODE, watch $WEAR_CODE |
+          | Release (Google Play production) | ⏳ Awaiting approval in [workflow run]($RUN_URL) | same artifact |
+          EOF
+          gh release create "$TAG" dist/* --verify-tag --prerelease --title "AllFather $VERSION" \
+            --notes-file notes.md --generate-notes
+
+  deploy-production:
+    needs: [version, test, deploy-test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    # Configure required reviewers on this environment so production needs an explicit approval.
+    environment:
+      name: play-production
+      url: https://play.google.com/store/apps/details?id=harrybin.allfather
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - run: pip install -r scripts/requirements-play.txt
+
+      - name: Promote tested artifact to Google Play production
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          STATUS: ${{ inputs.play_status }}
+          NOTES: ${{ inputs.release_notes }}
+          CODE: ${{ needs.version.outputs.version_code }}
+          WEAR_CODE: ${{ needs.version.outputs.wear_version_code }}
+        run: |
+          wear=()
+          if [ "$PUBLISH_WEAR" = "true" ]; then wear=(--wear-track "$WEAR_PROD_TRACK" --wear-code "$WEAR_CODE"); fi
+          python3 scripts/play_publish.py promote --package "$PACKAGE" --name "$VERSION" --status "$STATUS" --notes "$NOTES" \
+            --phone-track "$PHONE_PROD_TRACK" --phone-code "$CODE" "${wear[@]}"
+
+      - name: Mark GitHub release as released
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROD_URL: https://play.google.com/store/apps/details?id=harrybin.allfather
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh release view "$TAG" --json body --jq .body > body.md
+          line="| Release (Google Play production) | ✅ [Deployed]($PROD_URL) $(date -u +%Y-%m-%d) via [workflow run]($RUN_URL) | same artifact |"
+          LINE="$line" python3 -c 'import os,sys; print("\n".join(os.environ["LINE"] if l.startswith("| Release (Google Play production)") else l for l in sys.stdin.read().splitlines()))' < body.md > notes.md
+          gh release edit "$TAG" --prerelease=false --latest --notes-file notes.md

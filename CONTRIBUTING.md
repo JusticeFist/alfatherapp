@@ -8,9 +8,10 @@ AI coding agents and reviewers follow `.github/copilot-instructions.md` and the 
 - Run all Android Gradle builds, tests, lint, and SDK checks in the included `.devcontainer` (JDK 21, Android SDK 37), not on the host.
 - `./gradlew testDebugUnitTest :app:assembleRelease :wear:assembleRelease`. `build.ps1` does the same with the SDK
   and Gradle home kept in `.tools/` (gitignored) and copies the APK to `AllFather.apk`.
-- Phone and watch apps share the applicationId (`app.allfather`) and must share the signing key.
+- Phone and watch apps share the applicationId (`harrybin.allfather`) and must share the signing key. Builds from
+  before the switch used `app.allfather` and install as a separate app; uninstall that one manually.
 - R8 keeps line numbers; every release build gzips its mapping into `.tools/mappings/<app|wear>-<versionCode>-<map id>.txt.gz`.
-- Install with `adb install -r …` and then `adb shell cmd package compile -m speed app.allfather`: a plain install
+- Install with `adb install -r …` and then `adb shell cmd package compile -m speed harrybin.allfather`: a plain install
   leaves the app interpreted until the phone's idle dexopt job, and it feels laggy.
 - Baseline Profile: the `:baselineprofile` module (`nonMinifiedRelease` build type) regenerates
   `app/src/main/baseline-prof.txt` on an unlocked, idle phone. Don't run `connectedAndroidTest`: it uninstalls the
@@ -22,9 +23,35 @@ AI coding agents and reviewers follow `.github/copilot-instructions.md` and the 
   `application = HermesApp::class`.
 - Strings: English in `res/values/strings_*.xml`, Spanish in `res/values-es/`. Outside Compose use `tr(...)` /
   `trPlural(...)` (`HermesApp.kt`). Text sent to the model stays English in code.
-- Background work uses JobScheduler (no WorkManager): `adb shell cmd jobscheduler run -f app.allfather 7101`
+- Background work uses JobScheduler (no WorkManager): `adb shell cmd jobscheduler run -f harrybin.allfather 7101`
   (hourly) / 7102 (calendar trigger).
 - Libraries ship no sources jar: read overloads from the compiler error, or unzip the aar from the Gradle cache.
+
+## CI and releases
+- `.github/workflows/ci.yml` runs on pushes to `main` and on pull requests: `scripts/check_strings.py`, then both
+  release builds followed by unit tests inside the Dev Container (`devcontainers/ci`), unsigned by any secret.
+- `.github/workflows/release.yml` (Actions → Release → Run workflow, `main` only) ships one artifact through Google Play:
+  1. `scripts/next_version.py` bumps the latest `vX.Y.Z` tag (patch, minor or major) and reserves the new tag.
+     Version codes are `major*1000000 + minor*10000 + patch*100` (phone) and that `+1` (watch), passed to Gradle as
+     `-PversionName`, `-PversionCode` and `-PwearVersionCode`; the defaults in `build.gradle.kts` are for local builds.
+  2. Both signed bundles are built once in the Dev Container and stored as the run artifact.
+  3. In parallel: the `test` job runs `check_strings.py` and unit tests, while the `play-internal` environment job
+     (`scripts/play_publish.py upload`) sends the bundles and R8 mappings to the
+     `internal` and `wear:internal` tracks, then a GitHub pre-release for the tag gets the bundles, mappings, checksums
+     and a deployment table linking the test deployment.
+  4. `play-production` environment (required reviewers): once tests and the test deployment succeed and a reviewer
+     approves, `play_publish.py promote` assigns the same
+     version codes to `production` and `wear:production`; the GitHub release becomes the latest release and its table
+     links the production deployment.
+- One-time setup (repository settings); step-by-step guide in [`docs/release-setup.md`](docs/release-setup.md):
+  - Secrets: `UPLOAD_KEYSTORE_BASE64` (`base64 -w0 upload.jks`), `UPLOAD_KEYSTORE_PASSWORD`, `UPLOAD_KEY_ALIAS`,
+    `UPLOAD_KEY_PASSWORD`, `PLAY_SERVICE_ACCOUNT_JSON` (Play Console service account with release permissions for
+    `harrybin.allfather`), optional `GOOGLE_SERVICES_JSON` (enables FCM). Prefer environment secrets for the Play key.
+  - Environments: `play-internal`, and `play-production` with required reviewers and "Prevent self-review".
+  - Variables (optional): `PLAY_INTERNAL_TEST_URL` (tester opt-in link), `PLAY_PUBLISH_WEAR=false` until the Wear OS
+    form factor is enabled in Play Console.
+  - Play requires the first bundle to be uploaded manually in Play Console; until the app passes its first review,
+    run the workflow with `play_status: draft`.
 
 ## Code map
 - `HermesApp.kt`: `AppGraph`, process-wide state. `net/`: `HermesClient` (cookie REST + JSON-RPC WebSocket,

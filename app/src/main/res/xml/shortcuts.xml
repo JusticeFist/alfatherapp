@@ -4,13 +4,13 @@
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut android:shortcutId="new_chat" android:enabled="true" android:icon="@drawable/ic_shortcut_chat"
         android:shortcutShortLabel="@string/shortcut_new_chat">
-        <intent android:action="android.intent.action.VIEW" android:targetPackage="app.allfather" android:targetClass="app.hermesandroid.MainActivity">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="harrybin.allfather" android:targetClass="app.hermesandroid.MainActivity">
             <extra android:name="launch" android:value="new_chat" />
         </intent>
     </shortcut>
     <shortcut android:shortcutId="talk" android:enabled="true" android:icon="@drawable/ic_shortcut_talk"
         android:shortcutShortLabel="@string/shortcut_talk" android:shortcutLongLabel="@string/shortcut_talk_long">
-        <intent android:action="android.intent.action.VIEW" android:targetPackage="app.allfather" android:targetClass="app.hermesandroid.MainActivity">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="harrybin.allfather" android:targetClass="app.hermesandroid.MainActivity">
             <extra android:name="launch" android:value="talk" />
         </intent>
     </shortcut>
