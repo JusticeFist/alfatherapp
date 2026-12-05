@@ -1,8 +1,9 @@
 # Google Play release automation
 
 The manually dispatched **Play release** workflow builds the upstream `app.allfather` package. It depends on the
-repository Dev Container and string checker provided by the Dev Container/CI contribution. Do not merge this workflow
-until those files are available on the default branch. The workflow never runs automatically on a push.
+Dev Container/CI contribution and a string checker that handles non-translatable resources correctly. Do not merge
+this workflow until both prerequisites are available on the default branch. The workflow never runs automatically
+on a push.
 
 ## One-time setup
 
