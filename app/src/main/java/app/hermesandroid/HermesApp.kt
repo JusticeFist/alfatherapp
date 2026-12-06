@@ -37,6 +37,7 @@ class HermesApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        app.hermesandroid.backup.SettingsBackup.watch(this)
         app.hermesandroid.push.ensureFirebase(this)
     }
 }
