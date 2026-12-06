@@ -18,6 +18,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
@@ -108,6 +109,8 @@ private fun SettingsHome(graph: AppGraph, bottomInset: Dp, onBack: () -> Unit, o
     val host = graph.store.baseUrl.substringAfter("://")
     var sheet by remember { mutableStateOf<SettingsSheet?>(null) }
     var biometric by remember { mutableStateOf(graph.store.biometricLock) }
+    val context = LocalContext.current
+    var backup by remember { mutableStateOf(app.hermesandroid.backup.SettingsBackup.enabled(context)) }
     var confirmSignOut by remember { mutableStateOf(false) }
     if (confirmSignOut) AlertDialog(
         onDismissRequest = { confirmSignOut = false },
@@ -168,6 +171,8 @@ private fun SettingsHome(graph: AppGraph, bottomInset: Dp, onBack: () -> Unit, o
                     detail = if (graph.push.registered) stringResource(R.string.settingsscreen_notifications_on, graph.push.relayUrl.substringAfter("://")) else stringResource(R.string.settingsscreen_notifications_off),
                 ) { open(SettingsPageId.Notifications) }
                 SettingsRow(AF.Fingerprint, stringResource(R.string.settingsscreen_biometric), detail = stringResource(R.string.settingsscreen_biometric_help), checked = biometric, onCheckedChange = { biometric = it; graph.setBiometric(it) })
+                SettingsRow(AF.Settings, stringResource(R.string.settings_backup), checked = backup, onCheckedChange = { backup = it; app.hermesandroid.backup.SettingsBackup.setEnabled(context, it) })
+                Text(stringResource(R.string.settings_backup_help), style = CType.footnote, color = c.secondary, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
                 SettingsRow(AF.Image, stringResource(R.string.settingsscreen_page_appearance), detail = stringResource(R.string.settingsscreen_appearance_detail)) { open(SettingsPageId.Appearance) }
             }
             SettingsGroup(stringResource(R.string.settingsscreen_server), AF.Dns) {
