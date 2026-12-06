@@ -41,7 +41,8 @@
 | **Notifications** | FCM, end-to-end encrypted: replies, approvals, calls and live progress. Needs your own build with a Firebase project: the release APK has no push ([how](#push-notifications-optional)). |
 | **Sharing** | Opt-in and end-to-end encrypted: calendar, phone state, location, Health Connect. |
 | **Wear OS** | Ask by voice and hear the answer; tile and complication. |
-| **Everywhere** | Share target, launcher shortcuts, home-screen widget, Quick Settings tile. English and Spanish UI. |
+| **Android Auto** | Browse chats, send messages, read replies and start a Gemini Live voice dialogue. |
+| **Everywhere** | Share target, launcher shortcuts, home-screen widget, Quick Settings tile. English and Spanish UI; partial German translation with English fallback. |
 
 ## Install
 Download `AllFather.apk` (and `AllFatherWatch.apk` for the watch) from the
@@ -65,8 +66,20 @@ The release APK has no push notifications: they need your own build with your ow
   then restart the dashboard. The app can update it later from Settings.
 - Android 10 (API 29) or newer. Wear OS watch optional.
 
+## Assistant and Gemini entry points
+On supported devices, App Actions can open a new chat, request a Gemini Live conversation, or prepare a task in the
+default profile. External voice requests require in-app confirmation before the microphone starts. The Send task
+shortcut opens the same composer. Requests wait for sign-in and unlock; task text is an editable draft and is sent
+only after you confirm Send. Availability depends on the Assistant or Gemini provider, locale, and Play registration.
+
+The public `allfather://assistant/` links accept `new-chat`, `conversation`, or `task?text=...&recipient=Hermes`.
+Task text is limited to 8,000 characters; invalid parameters are rejected. Links cannot select a dashboard or
+authenticate the caller.
+
 ## Build
 JDK 17 or newer and the Android SDK (`ANDROID_HOME`, or `sdk.dir` in `local.properties`).
+Alternatively, reopen the repository in its Dev Container with VS Code or GitHub Codespaces; it provides JDK 21 and
+Android SDK 37.
 ```bash
 ./gradlew testDebugUnitTest :app:assembleRelease :wear:assembleRelease
 ```
@@ -87,6 +100,19 @@ Without this the app works, just without notifications.
 2. In Firebase: Project settings > Service accounts > Generate new private key.
 3. Run the relay on your Hermes host (Docker, Node 22): see [`relay/`](relay/README.md).
 4. In the app: Settings > Notifications (the relay URL defaults to `http://<dashboard host>:8787`).
+
+## Android Auto
+Open AllFather in Android Auto to browse recent conversations, send messages with confirmation, view assistant
+answers and active background actions, or start a Gemini Live dialogue using the car microphone and audio. Full
+answers use a parked-only template. Answers over 32,768 UTF-16 code units are shown as an excerpt with a prompt to
+open the full answer on the phone; the stored chat is unchanged. The phone must be signed in and unlocked; voice
+dialogue needs microphone permission and the existing Gemini Live setup. Existing phone and watch calls are not taken over.
+The dialogue stops with an error if an audio chunk exceeds 1 MiB or queued audio exceeds 4 MiB.
+
+The templated UI requires Car App API 7 or newer. Google currently permits templated messaging apps only in
+internal or closed Play testing tracks. Car notifications and Assistant entry-point forwarding are not included.
+Test audio focus and routing with an Android Auto head unit or the
+[Desktop Head Unit](https://developer.android.com/training/cars/testing/dhu).
 
 ## Host skills (recommended)
 Copy the folders in [`host/skills/`](host/skills) into `~/.hermes/skills/` on your Hermes host:

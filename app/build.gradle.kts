@@ -38,8 +38,8 @@ android {
         applicationId = "app.allfather"
         minSdk = 29
         targetSdk = 36
-        versionCode = providers.gradleProperty("versionCode").map(String::toInt).getOrElse(4)
-        versionName = providers.gradleProperty("versionName").getOrElse("1.2.0")
+        versionCode = providers.gradleProperty("versionCode").map(String::toInt).getOrElse(5)
+        versionName = providers.gradleProperty("versionName").getOrElse("1.3.0")
         listOf("FCM_APP_ID", "FCM_API_KEY", "FCM_PROJECT_ID", "FCM_SENDER_ID").forEach { buildConfigField("String", it, "\"${firebase[it].orEmpty()}\"") }
     }
 
@@ -98,6 +98,8 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     debugImplementation("androidx.compose.ui:ui-tooling")
     implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.car.app:app:1.7.0")
+    implementation("androidx.car.app:app-projected:1.7.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.12.0")

@@ -21,8 +21,8 @@ android {
         applicationId = "app.allfather"
         minSdk = 30
         targetSdk = 36
-        versionCode = providers.gradleProperty("wearVersionCode").map(String::toInt).getOrElse(3)
-        versionName = providers.gradleProperty("versionName").getOrElse("1.2.0")
+        versionCode = providers.gradleProperty("wearVersionCode").map(String::toInt).getOrElse(4)
+        versionName = providers.gradleProperty("versionName").getOrElse("1.3.0")
     }
 
     signingConfigs {
