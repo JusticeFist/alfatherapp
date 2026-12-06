@@ -38,8 +38,8 @@ android {
         applicationId = "app.allfather"
         minSdk = 29
         targetSdk = 36
-        versionCode = 5
-        versionName = "1.3.0"
+        versionCode = providers.gradleProperty("versionCode").map(String::toInt).getOrElse(5)
+        versionName = providers.gradleProperty("versionName").getOrElse("1.3.0")
         listOf("FCM_APP_ID", "FCM_API_KEY", "FCM_PROJECT_ID", "FCM_SENDER_ID").forEach { buildConfigField("String", it, "\"${firebase[it].orEmpty()}\"") }
     }
 

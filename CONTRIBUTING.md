@@ -24,6 +24,12 @@
   (hourly) / 7102 (calendar trigger).
 - Libraries ship no sources jar: read overloads from the compiler error, or unzip the aar from the Gradle cache.
 
+## Google Play releases
+- The manually dispatched Play workflow builds signed bundles after tests, uploads to internal testing, and requires
+  a separate dispatch and environment approval to promote the tested version codes. Wear publication is opt-in.
+- Setup, signing secrets, Firebase selection, version-code constraints and recovery are documented in
+  [`docs/play-release.md`](docs/play-release.md).
+
 ## Code map
 - `HermesApp.kt`: `AppGraph`, process-wide state. `net/`: `HermesClient` (cookie REST + JSON-RPC WebSocket,
   profile scoping, OAuth bearer, Cloudflare/custom headers) and `Store` (multi-dashboard, Keystore-encrypted).

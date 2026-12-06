@@ -1,0 +1,283 @@
+name: Play release
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Upload to internal testing, or separately promote a tested release
+        type: choice
+        options: [upload-internal, promote-production]
+        required: true
+      bump:
+        description: Version bump for an internal upload
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      release_tag:
+        description: Existing vX.Y.Z release tag to promote (production only)
+        type: string
+      publish_wear:
+        description: Include Wear OS tracks (requires Wear enabled in Play Console)
+        type: boolean
+        default: false
+      firebase:
+        description: Include Firebase configuration in the phone bundle
+        type: choice
+        options: [enabled, disabled]
+        default: enabled
+      internal_status:
+        description: Use draft for an app that has not passed its first Play review
+        type: choice
+        options: [completed, draft]
+        default: completed
+      release_notes:
+        description: Optional English Play release notes (maximum 500 characters)
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-release
+  cancel-in-progress: false
+
+env:
+  PACKAGE: app.allfather
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      version_code: ${{ steps.version.outputs.version_code }}
+      wear_version_code: ${{ steps.version.outputs.wear_version_code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Validate release request
+        id: version
+        env:
+          OPERATION: ${{ inputs.operation }}
+          BUMP: ${{ inputs.bump }}
+          TAG: ${{ inputs.release_tag }}
+          NOTES: ${{ inputs.release_notes }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Release workflows must run from main."
+            exit 1
+          fi
+          if [ "${#NOTES}" -gt 500 ]; then
+            echo "::error::Release notes must not exceed 500 characters."
+            exit 1
+          fi
+          if [ "$OPERATION" = "upload-internal" ]; then
+            python3 scripts/next_version.py --bump "$BUMP" >> "$GITHUB_OUTPUT"
+          elif [ "$OPERATION" = "promote-production" ]; then
+            python3 scripts/next_version.py --tag "$TAG" >> "$GITHUB_OUTPUT"
+            git rev-parse --verify "refs/tags/$TAG^{commit}" >/dev/null
+            git merge-base --is-ancestor "refs/tags/$TAG" "$GITHUB_SHA"
+            test "$(gh release view "$TAG" --json isPrerelease --jq .isPrerelease)" = "true"
+            gh api "repos/$GITHUB_REPOSITORY/environments/play-production" \
+              --jq '.protection_rules | any(.[]; .type == "required_reviewers" and (.reviewers | length) > 0)' | grep -Fx true
+          else
+            echo "::error::Unknown release operation."
+            exit 1
+          fi
+
+  test:
+    if: inputs.operation == 'upload-internal'
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check release scripts and strings
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_*.py'
+          python3 scripts/check_strings.py
+      - name: Unit tests (Dev Container)
+        uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca # v0.3.1900000450
+        with:
+          push: never
+          runCmd: ./gradlew --no-daemon testDebugUnitTest
+
+  reserve:
+    if: inputs.operation == 'upload-internal'
+    needs: [prepare, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Reserve version tag
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+
+  build:
+    needs: [prepare, reserve]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: play-build
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Prepare signing material
+        env:
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          FIREBASE: ${{ inputs.firebase }}
+        run: |
+          set -eu
+          if [ -z "$UPLOAD_KEYSTORE_BASE64" ] || [ -z "$UPLOAD_KEYSTORE_PASSWORD" ] || [ -z "$UPLOAD_KEY_ALIAS" ] || [ -z "$UPLOAD_KEY_PASSWORD" ]; then
+            echo "::error::Signing secrets are missing; refusing to build a debug-signed release."
+            exit 1
+          fi
+          if [ "$FIREBASE" = "enabled" ] && [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "::error::Firebase is enabled but GOOGLE_SERVICES_JSON is missing."
+            exit 1
+          fi
+          test ! -e upload.jks && test ! -e keystore.properties && test ! -e app/google-services.json
+          umask 077
+          printf '%s' "$UPLOAD_KEYSTORE_BASE64" | base64 -d > upload.jks
+          python3 scripts/signing_properties.py
+          if [ "$FIREBASE" = "enabled" ]; then printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json; fi
+      - name: Build signed bundles (Dev Container)
+        uses: devcontainers/ci@513af61f4de4f75d37e4438f184ba4358f0fc1ca # v0.3.1900000450
+        env:
+          ORG_GRADLE_PROJECT_versionName: ${{ needs.prepare.outputs.version }}
+          ORG_GRADLE_PROJECT_versionCode: ${{ needs.prepare.outputs.version_code }}
+          ORG_GRADLE_PROJECT_wearVersionCode: ${{ needs.prepare.outputs.wear_version_code }}
+          PUBLISH_WEAR: ${{ inputs.publish_wear }}
+        with:
+          push: never
+          env: |
+            ORG_GRADLE_PROJECT_versionName
+            ORG_GRADLE_PROJECT_versionCode
+            ORG_GRADLE_PROJECT_wearVersionCode
+            PUBLISH_WEAR
+          runCmd: |
+            set -eu
+            if [ "$PUBLISH_WEAR" = "true" ]; then
+              ./gradlew --no-daemon :app:bundleRelease :wear:bundleRelease
+            else
+              ./gradlew --no-daemon :app:bundleRelease
+            fi
+      - name: Remove signing material
+        if: always()
+        run: rm -f upload.jks keystore.properties app/google-services.json
+      - name: Collect bundles and mappings
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          PUBLISH_WEAR: ${{ inputs.publish_wear }}
+        run: |
+          set -eu
+          mkdir -p dist
+          for pair in app:phone wear:wear; do
+            module="${pair%%:*}"; label="${pair#*:}"
+            if [ "$module" = "wear" ] && [ "$PUBLISH_WEAR" != "true" ]; then continue; fi
+            cp "$module/build/outputs/bundle/release/$module-release.aab" "dist/AllFather-$VERSION-$label.aab"
+            mapping=""
+            for file in "$module/build/outputs/mapping/release/mapping.txt" "$module/build/intermediates/mapping/release/minifyReleaseWithR8/mapping.txt"; do
+              if [ -f "$file" ]; then mapping="$file"; break; fi
+            done
+            test -n "$mapping"
+            cp "$mapping" "dist/AllFather-$VERSION-$label-mapping.txt"
+          done
+          (cd dist && sha256sum * > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ needs.prepare.outputs.tag }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 90
+
+  upload-internal:
+    needs: [prepare, test, build]
+    runs-on: ubuntu-latest
+    environment: play-internal
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-${{ needs.prepare.outputs.tag }}
+          path: dist
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - run: python3 -m pip install -r scripts/requirements-play.txt
+      - name: Record signed artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" dist/* --verify-tag --prerelease --title "AllFather $VERSION" \
+              --notes "Signed artifacts for internal testing. Verify Play deployment before promotion."
+          fi
+      - name: Upload to internal testing
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          PHONE_CODE: ${{ needs.prepare.outputs.version_code }}
+          WEAR_CODE: ${{ needs.prepare.outputs.wear_version_code }}
+          PUBLISH_WEAR: ${{ inputs.publish_wear }}
+          STATUS: ${{ inputs.internal_status }}
+          NOTES: ${{ inputs.release_notes }}
+        run: |
+          set -eu
+          if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then echo "::error::Play internal credentials are missing."; exit 1; fi
+          wear=()
+          if [ "$PUBLISH_WEAR" = "true" ]; then
+            wear=(--wear --wear-code "$WEAR_CODE" --wear-bundle "dist/AllFather-$VERSION-wear.aab" --wear-mapping "dist/AllFather-$VERSION-wear-mapping.txt")
+          fi
+          python3 scripts/play_publish.py upload --package "$PACKAGE" --name "$VERSION" --status "$STATUS" --notes "$NOTES" \
+            --phone-code "$PHONE_CODE" --phone-bundle "dist/AllFather-$VERSION-phone.aab" \
+            --phone-mapping "dist/AllFather-$VERSION-phone-mapping.txt" "${wear[@]}"
+
+  promote-production:
+    if: inputs.operation == 'promote-production'
+    needs: prepare
+    runs-on: ubuntu-latest
+    environment: play-production
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - run: python3 -m pip install -r scripts/requirements-play.txt
+      - name: Promote tested version codes
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          PHONE_CODE: ${{ needs.prepare.outputs.version_code }}
+          WEAR_CODE: ${{ needs.prepare.outputs.wear_version_code }}
+          PUBLISH_WEAR: ${{ inputs.publish_wear }}
+          NOTES: ${{ inputs.release_notes }}
+        run: |
+          set -eu
+          if [ -z "$PLAY_SERVICE_ACCOUNT_JSON" ]; then echo "::error::Play production credentials are missing."; exit 1; fi
+          wear=()
+          if [ "$PUBLISH_WEAR" = "true" ]; then wear=(--wear --wear-code "$WEAR_CODE"); fi
+          python3 scripts/play_publish.py promote --package "$PACKAGE" --name "$VERSION" --status completed --notes "$NOTES" \
+            --phone-code "$PHONE_CODE" "${wear[@]}"
+      - name: Mark GitHub release as published
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: gh release edit "$TAG" --prerelease=false --latest
