@@ -124,7 +124,8 @@ restrictions.
 
 ## Push notifications (optional)
 Without this the app works, just without notifications.
-1. Create a Firebase project, add an Android app with package `app.allfather`, download `google-services.json`
+1. Create a Firebase project, add an Android app with the package used for your build (`app.allfather` by default,
+   or a custom ID such as `<yourprefix>.app` passed via `-PapplicationId`), download `google-services.json`
    into `app/`, and rebuild.
 2. In Firebase: Project settings > Service accounts > Generate new private key.
 3. Run the relay on your Hermes host (Docker, Node 22): see [`relay/`](relay/README.md).
@@ -229,7 +230,8 @@ hermes plugins install kaishi00/hermes-conduit-notifier --enable
 ./gradlew testDebugUnitTest :app:assembleRelease :wear:assembleRelease
 ```
 
-**Notificaciones (opcional):** crea un proyecto de Firebase con el paquete `app.allfather`, pon
+**Notificaciones (opcional):** crea un proyecto de Firebase con el paquete de tu compilación (`app.allfather` por
+defecto o uno personalizado como `<yourprefix>.app` con `-PapplicationId`), pon
 `google-services.json` en `app/`, recompila y levanta el relay de [`relay/`](relay/README.md) en tu host.
 
 **Skills del host:** copia las carpetas de [`host/skills/`](host/skills) a `~/.hermes/skills/`.

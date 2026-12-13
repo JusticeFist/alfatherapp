@@ -4,7 +4,7 @@
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut android:shortcutId="new_chat" android:enabled="true" android:icon="@drawable/ic_shortcut_chat"
         android:shortcutShortLabel="@string/shortcut_new_chat">
-        <intent android:action="android.intent.action.VIEW" android:targetPackage="app.allfather" android:targetClass="app.hermesandroid.MainActivity">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="@string/shortcut_target_package" android:targetClass="app.hermesandroid.MainActivity">
             <extra android:name="launch" android:value="new_chat" />
         </intent>
         <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
@@ -13,7 +13,7 @@
     </shortcut>
     <shortcut android:shortcutId="talk" android:enabled="true" android:icon="@drawable/ic_shortcut_talk"
         android:shortcutShortLabel="@string/shortcut_talk" android:shortcutLongLabel="@string/shortcut_talk_long">
-        <intent android:action="android.intent.action.VIEW" android:targetPackage="app.allfather" android:targetClass="app.hermesandroid.MainActivity">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="@string/shortcut_target_package" android:targetClass="app.hermesandroid.MainActivity">
             <extra android:name="launch" android:value="talk" />
         </intent>
         <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
@@ -22,7 +22,7 @@
     </shortcut>
     <shortcut android:shortcutId="send_task" android:enabled="true" android:icon="@drawable/ic_shortcut_chat"
         android:shortcutShortLabel="@string/assistant_task_shortcut">
-        <intent android:action="android.intent.action.VIEW" android:targetPackage="app.allfather"
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="@string/shortcut_target_package"
             android:targetClass="app.hermesandroid.MainActivity" android:data="allfather://assistant/task" />
         <capability-binding android:key="actions.intent.OPEN_APP_FEATURE">
             <parameter-binding android:key="feature" android:value="@array/assistant_task_synonyms" />
@@ -33,7 +33,7 @@
             <url-template android:value="allfather://assistant/feature{?feature}" />
             <parameter android:name="feature" android:key="feature" android:required="true" />
         </intent>
-        <intent android:action="android.intent.action.VIEW" android:targetPackage="app.allfather"
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="@string/shortcut_target_package"
             android:targetClass="app.hermesandroid.MainActivity" android:data="allfather://assistant/conversation" />
     </capability>
     <capability android:name="actions.intent.CREATE_MESSAGE">
