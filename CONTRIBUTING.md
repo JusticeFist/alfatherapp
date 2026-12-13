@@ -1,5 +1,9 @@
 # Contributing
 
+AI coding agents and reviewers follow [the repository instructions](.github/copilot-instructions.md),
+including the [Android Dev Container workflow](.github/skills/android-devcontainer/SKILL.md) and
+the [Android security checklist](.github/skills/android-security-review/SKILL.md).
+
 ## Build
 - AGP 9.4 (built-in Kotlin), Kotlin 2.4, compileSdk 37 (OkHttp 5.5 requires it), minSdk 29, JDK 17+.
 - The optional Dev Container supplies JDK 21 and Android SDK 37; GitHub Actions uses it for builds and unit tests.
