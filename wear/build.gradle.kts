@@ -18,7 +18,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "app.allfather"
+        applicationId = providers.gradleProperty("applicationId").getOrElse("app.allfather")
         minSdk = 30
         targetSdk = 36
         versionCode = 4

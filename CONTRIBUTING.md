@@ -5,7 +5,9 @@
 - The optional Dev Container supplies JDK 21 and Android SDK 37; GitHub Actions uses it for builds and unit tests.
 - `./gradlew testDebugUnitTest :app:assembleRelease :wear:assembleRelease`. `build.ps1` does the same with the SDK
   and Gradle home kept in `.tools/` (gitignored) and copies the APK to `AllFather.apk`.
-- Phone and watch apps share the applicationId (`app.allfather`) and must share the signing key.
+- Phone and watch apps share the application ID and signing key. The default ID is `app.allfather`;
+  pass `-PapplicationId=<yourprefix>.app` for a custom build. Use the same ID for Firebase and when
+  collecting a baseline profile. Android treats different IDs as separate installations.
 - R8 keeps line numbers; every release build gzips its mapping into `.tools/mappings/<app|wear>-<versionCode>-<map id>.txt.gz`.
 - Install with `adb install -r …` and then `adb shell cmd package compile -m speed app.allfather`: a plain install
   leaves the app interpreted until the phone's idle dexopt job, and it feels laggy.
