@@ -137,6 +137,13 @@ class ChatState(val graph: AppGraph, private val context: Context) {
         private set
     var runtimeId by mutableStateOf<String?>(null)
         private set
+    /** The fence the resume/create response carried (handle revision + execution generation): the
+     *  mutation-snapshot is keyed by the stored id, and resume hands back the lineage tip, so the
+     *  response's own counters are the fallback when no stored row resolves. */
+    var resumeRevision: Long? = null
+        private set
+    var resumeGeneration: Long? = null
+        private set
     val messages = mutableStateListOf<ChatMsg>()
     var running by mutableStateOf(false)
         private set
@@ -286,6 +293,8 @@ class ChatState(val graph: AppGraph, private val context: Context) {
             unsentCreate = null
             runtimeId = r?.str("session_id")
             storedId = r?.str("stored_session_id")
+            resumeRevision = r?.num("revision")?.toLong()
+            resumeGeneration = r?.num("execution_generation")?.toLong()
             applyInfo(r?.get("info").obj())
             afterAttach()
         } catch (e: Exception) {
@@ -303,6 +312,8 @@ class ChatState(val graph: AppGraph, private val context: Context) {
         unsentCreate = null
         storedId = null
         runtimeId = null
+        resumeRevision = null
+        resumeGeneration = null
         messages.clear()
         attachments.clear()
         council = false
@@ -343,6 +354,8 @@ class ChatState(val graph: AppGraph, private val context: Context) {
             ).obj() ?: return
             if (storedId != stored) return // user left while we waited
             runtimeId = r.str("session_id")
+            resumeRevision = r.num("revision")?.toLong()
+            resumeGeneration = r.num("execution_generation")?.toLong()
             attachSerial++
             running = r.bool("running") ?: false
             applyInfo(r["info"].obj())
@@ -813,13 +826,20 @@ class ChatState(val graph: AppGraph, private val context: Context) {
      */
     suspend fun setModel(model: String, provider: String, confirmed: Boolean = false): String? {
         val sid = liveId()
+        if (!graph.sessionAuthorityBackend) return legacyModelPick(model, provider, confirmed)
         val token = modelConfirm?.takeIf { confirmed && it.first == (model to provider) }?.second
         val payload = buildJsonObject {
             put("model", model)
             if (provider.isNotBlank()) put("provider", provider)
             token?.let { put("confirm", it) }
         }
-        val r = mutateModel(sid, payload) ?: throw IllegalStateException(tr(R.string.chatstate_model_no_answer))
+        val r = try {
+            mutateModel(sid, payload)
+        } catch (e: RpcException) {
+            // A backend without the session authority answers -32601 for the verb: use its picker.
+            if (e.code != -32601) throw e
+            return legacyModelPick(model, provider, confirmed)
+        } ?: throw IllegalStateException(tr(R.string.chatstate_model_no_answer))
         when (r.str("status")) {
             "confirmation_required" -> {
                 r.str("confirm")?.let { modelConfirm = (model to provider) to it }
@@ -841,12 +861,41 @@ class ChatState(val graph: AppGraph, private val context: Context) {
         return null
     }
 
+    /**
+     * A legacy-mode dashboard (no session authority bound to the socket) does not serve
+     * `session.mutate`; its picker verb is `config.set key=model` on the live session — keyed by
+     * the stored id, the lineage tip the resume response carries has no row here either. A pick
+     * landing mid-turn is stashed by the backend and applied at the turn's end, same as the
+     * mutate path's deferred case.
+     */
+    private suspend fun legacyModelPick(model: String, provider: String, confirmed: Boolean): String? {
+        val value = if (provider.isNotBlank()) "$provider:$model" else model
+        val r = rpc("config.set", buildJsonObject {
+            put("key", "model")
+            put("value", value)
+            put("session_id", storedId ?: liveId())
+            put("confirm_expensive_model", confirmed)
+        }).obj() ?: throw IllegalStateException(tr(R.string.chatstate_model_no_answer))
+        when {
+            r.bool("confirm_required") == true && !confirmed ->
+                return r.str("confirm_message") ?: tr(R.string.chatstate_confirm_model)
+            r.bool("deferred") == true ->
+                throw IllegalStateException(tr(R.string.chatstate_model_deferred))
+        }
+        this.model = r.str("value")?.ifBlank { null } ?: model
+        this.provider = provider.ifBlank { null } ?: this.provider
+        return null
+    }
+
     /** One `session.mutate` model call fenced by the session's current revision/generation; one retry on a stale fence. */
     private suspend fun mutateModel(sid: String, payload: JsonObject): JsonObject? {
         suspend fun once(): JsonObject? {
-            val snap = client.rest("GET", scoped("/api/sessions/${URLEncoder.encode(sid, "UTF-8")}/mutation-snapshot")).obj()
-            val revision = snap?.num("runtime_revision")?.toLong() ?: throw IllegalStateException(tr(R.string.chatstate_model_no_revision))
-            val generation = snap.num("runtime_generation")?.toLong() ?: throw IllegalStateException(tr(R.string.chatstate_model_no_generation))
+            // Fence from the stored (logical) session row: resume hands back the lineage tip, which
+            // has no persistence row, so snapshotting by it answers exists=false for every chat.
+            val snapId = storedId ?: sid
+            val snap = client.rest("GET", scoped("/api/sessions/${URLEncoder.encode(snapId, "UTF-8")}/mutation-snapshot")).obj()
+            val revision = snap?.num("runtime_revision")?.toLong() ?: resumeRevision ?: throw IllegalStateException(tr(R.string.chatstate_model_no_revision))
+            val generation = snap?.num("runtime_generation")?.toLong() ?: resumeGeneration ?: throw IllegalStateException(tr(R.string.chatstate_model_no_generation))
             return rpc("session.mutate", buildJsonObject {
                 put("session_id", sid)
                 put("request_id", java.util.UUID.randomUUID().toString())
