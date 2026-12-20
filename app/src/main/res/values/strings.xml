@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="settings_backup">Android system backup</string>
+    <string name="settings_backup_help">Back up selected appearance preferences and the current dashboard address, without credentials or chats. Android system backup must be enabled; Android controls when backups run. Turning this off requests removal from the next backup. Device transfer is not supported.</string>
     <string name="app_name" translatable="false">AllFather</string>
     <string name="control_description">Lets AllFather read the screen and tap, type and navigate for you, only when you call it from the assistant. It asks before sending, paying, buying or deleting, never touches passwords and doesn\'t act in banking or password apps.</string>
     <string name="shortcut_new_chat">New chat</string>

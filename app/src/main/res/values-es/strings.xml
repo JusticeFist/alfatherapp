@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="settings_backup">Copia de seguridad del sistema Android</string>
+    <string name="settings_backup_help">Guarda ajustes de apariencia seleccionados y la dirección del panel actual, sin credenciales ni chats. La copia de seguridad de Android debe estar activada; Android decide cuándo se realiza. Al desactivarla, se solicita su eliminación en la próxima copia. No se admite la transferencia entre dispositivos.</string>
     <string name="control_description">Deja que AllFather lea la pantalla y toque, escriba y navegue por ti, solo cuando lo llamas desde el asistente. Te pregunta antes de enviar, pagar, comprar o borrar, nunca toca contraseñas y no actúa en apps de bancos ni de contraseñas.</string>
     <string name="shortcut_new_chat">Nuevo chat</string>
     <string name="shortcut_talk">Hablar</string>
