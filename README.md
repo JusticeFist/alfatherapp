@@ -130,6 +130,9 @@ Without this the app works, just without notifications.
 3. Run the relay on your Hermes host (Docker, Node 22): see [`relay/`](relay/README.md).
 4. In the app: Settings > Notifications (the relay URL defaults to `http://<dashboard host>:8787`).
 
+If your paired Wear OS watch allows AllFather notifications, it can mirror ordinary push previews, including
+the test push. Approval requests and questions requiring input stay on the phone.
+
 ## Android Auto
 
 ![Android Auto overview with action buttons and blurred session titles](docs/readme/android-auto.png)
@@ -173,7 +176,9 @@ External Assistant voice requests require confirmation before starting the micro
 to a connected car. Audio chunks over 1 MiB or a queued audio buffer over 4 MiB stop the dialogue with an error.
 
 The templated UI requires Car App API 7 or newer. Google currently permits templated messaging apps only in
-internal or closed Play testing tracks. Car notifications are not included. Test audio focus and routing with an
+internal or closed Play testing tracks. With Firebase push enabled, verified chat replies can also appear as
+messaging notifications in Android Auto, with read-aloud and voice reply. Generic pushes do not get car actions.
+Test audio focus, notification behavior and routing with an
 Android Auto head unit or the
 [Desktop Head Unit](https://developer.android.com/training/cars/testing/dhu).
 
