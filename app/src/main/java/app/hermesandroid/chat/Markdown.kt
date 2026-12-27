@@ -84,6 +84,7 @@ sealed interface Seg {
 private val MEDIA_LINE = Regex("""^[`"'*_]{0,3}MEDIA:[^\S\n]*((?:~/|/|[A-Za-z]:[/\\]).*?)[`"'*_]{0,3}$""", RegexOption.IGNORE_CASE)
 // Android's ICU regex rejects unescaped `{`, `}` and `]` that the desktop JVM tolerates: escape them all.
 private val MEDIA_LINK = Regex("""^!?\[[^\]]*\]\([^\S\n]*MEDIA:[^\S\n]*(.+?)[^\S\n]*\)$""", RegexOption.IGNORE_CASE)
+private val INLINE_MEDIA = Regex("""!?\[[^\]\n]*\]\([^\S\n]*MEDIA:[^\S\n]*([^)\n]+?)\)|\[Image attached at:[^\S\n]*([^\]\n]+)\]""", RegexOption.IGNORE_CASE)
 private val PREVIEW = Regex("""(?:^|(?<=\s))::preview\{[^\{\}\n]*?file="([^"]+)"[^\{\}\n]*\}""")
 
 /** Splits a reply into Markdown runs and the blocks Markdown can't draw (math, Mermaid, MEDIA, previews). */
@@ -93,6 +94,19 @@ fun segments(text: String): List<Seg> {
     fun flush() {
         if (md.isNotBlank()) out += Seg.Md(md.toString().trim('\n'))
         md.clear()
+    }
+    fun appendInlineMedia(line: String): Boolean {
+        val matches = INLINE_MEDIA.findAll(line).toList()
+        if (matches.isEmpty()) return false
+        var at = 0
+        for (match in matches) {
+            line.substring(at, match.range.first).trim().takeIf { it.isNotEmpty() }?.let { md.appendLine(it) }
+            flush()
+            out += Seg.Media(match.groupValues.drop(1).first { it.isNotBlank() }.trim())
+            at = match.range.last + 1
+        }
+        line.substring(at).trim().takeIf { it.isNotEmpty() }?.let { md.appendLine(it) }
+        return true
     }
     val lines = text.lines()
     var i = 0
@@ -135,7 +149,7 @@ fun segments(text: String): List<Seg> {
                 flush()
                 PREVIEW.findAll(t).forEach { out += Seg.Preview(it.groupValues[1]) }
             }
-            else -> md.appendLine(line)
+            else -> if (!appendInlineMedia(line)) md.appendLine(line)
         }
         i++
     }
