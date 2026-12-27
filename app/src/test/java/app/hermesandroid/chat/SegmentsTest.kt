@@ -43,6 +43,28 @@ class SegmentsTest {
     }
 
     @Test
+    fun splitsInlineMediaAndPreservesSurroundingText() {
+        assertEquals(
+            listOf(
+                Seg.Md("Before"),
+                Seg.Media("/tmp/chart.png"),
+                Seg.Md("Between"),
+                Seg.Media("/tmp/photo.jpg"),
+                Seg.Md("After"),
+            ),
+            segments("Before ![chart](MEDIA:/tmp/chart.png) Between [photo](MEDIA:/tmp/photo.jpg) After"),
+        )
+    }
+
+    @Test
+    fun extractsUserAttachmentImageBeforeTheirWords() {
+        assertEquals(
+            listOf(Seg.Media("/home/a/.hermes/images/photo.jpg"), Seg.Md("What plant is this?")),
+            segments("[Image attached at: /home/a/.hermes/images/photo.jpg] What plant is this?"),
+        )
+    }
+
+    @Test
     fun proseMentioningMediaStaysText() {
         assertEquals(listOf(Seg.Md("MEDIA: is where results go")), segments("MEDIA: is where results go"))
     }
