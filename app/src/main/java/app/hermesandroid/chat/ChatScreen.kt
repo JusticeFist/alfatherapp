@@ -406,9 +406,9 @@ private fun UserBubble(s: ChatState, m: ChatMsg) {
                     .combinedClickable(onClick = {}, onLongClick = { menu = true })
                     .padding(horizontal = if (steer) 15.dp else 17.dp, vertical = if (steer) 10.dp else 11.dp),
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (steer) Icon(AF.Navigation, null, tint = c.aura, modifier = Modifier.size(15.dp))
-                    Text(m.text, style = chatTextStyle(), color = c.text)
+                    ReplyBody(m.text)
                 }
             }
             MessageMenu(menu, { menu = false }, s, m)
